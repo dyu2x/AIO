@@ -311,6 +311,10 @@ async function writeExpenseHistory(req, tableName, action, beforeRow, afterRow, 
   const actor = req.user?.name || req.user?.username || 'System';
   const record = afterRow || beforeRow || {};
   const keys = action === 'CREATE' ? fields : action === 'DELETE' ? Object.keys(beforeRow || {}).filter(k => k !== 'id') : fields;
+  const recordId = afterRow?.id ?? beforeRow?.id ?? afterRow?.delivery_id ?? beforeRow?.delivery_id ?? afterRow?.attachment_id ?? beforeRow?.attachment_id ?? null;
+  if (recordId !== null) {
+    await pool.query(`INSERT INTO histories (table_name, modified_field, old_value, new_value, action_type, date_and_time, modifying_agent, ip_address, ipv4_address, ipv6_address) VALUES ($1,'record_id',$2,$3,$4,CURRENT_TIMESTAMP,$5,$6,$7,$8)`, [tableName, action === 'CREATE' ? null : String(recordId), action === 'DELETE' ? null : String(recordId), action, actor, ip.ip, ip.ipv4_address, ip.ipv6_address]);
+  }
   for (const field of keys) {
     const oldValue = action === 'CREATE' ? null : beforeRow?.[field];
     const newValue = action === 'DELETE' ? null : afterRow?.[field];
@@ -458,7 +462,7 @@ app.get('/api/expenses/:kind', auth, requireExpensePermission, async (req,res) =
 app.post('/api/expenses/:kind', auth, requireExpensePermission, async(req,res)=>{
   const cfg=expenseTables[req.params.kind]; if(!cfg) return res.status(404).json({error:'Unknown expenses table'});
   if(['weekly_attendance','salaries'].includes(req.params.kind)) return res.status(405).json({error:'This report is calculated automatically.'});
-  const body={...(req.body||{})}; if(req.params.kind==='purchases' && !Object.hasOwn(body,'name') && Object.hasOwn(body,'purchase_item')) body.name=body.purchase_item; const fields=cfg.fields.filter(k=>Object.hasOwn(body,k));
+  const body={...(req.body||{})}; if(req.params.kind==='purchases' && !Object.hasOwn(body,'name') && Object.hasOwn(body,'purchase_item')) body.name=body.purchase_item; if(req.params.kind==='purchases' && !String(body.name??'').trim()) return res.status(400).json({error:'Please select a Purchase item before saving.'}); const fields=cfg.fields.filter(k=>Object.hasOwn(body,k));
   if(!fields.length) return res.status(400).json({error:'No valid fields supplied'});
   try {
     const values=fields.map(k=>body[k]=== '' ? null : body[k]);
@@ -513,7 +517,7 @@ app.get('/api/uploads/:id/download',auth,async(req,res)=>{
  try { const r=await pool.query('SELECT * FROM uploads WHERE id=$1',[Number(req.params.id)]);const row=r.rows[0];if(!row)return res.status(404).json({error:'Attachment not found'});const cfg=uploadEntityConfig[row.entity_type];const state=await getState();if(!isAdminUser(req.user)&&(!cfg||!allowedTabs(req.user,state).includes(cfg.tab)))return res.status(403).json({error:'You do not have permission to access this attachment'});
  res.setHeader('Content-Type',row.mime_type);res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(row.file_name)}`);res.setHeader('Content-Length',row.file_size);res.send(row.file_data); }catch(e){res.status(500).json({error:'Unable to download attachment'});}
 });
-app.get('/api/health', async (_req,res) => { try { await pool.query('SELECT 1'); res.json({status:'ok',version:'2.08.26',database:'connected'}); } catch { res.status(503).json({status:'error',database:'unavailable'}); } });
+app.get('/api/health', async (_req,res) => { try { await pool.query('SELECT 1'); res.json({status:'ok',version:'2.08.27',database:'connected'}); } catch { res.status(503).json({status:'error',database:'unavailable'}); } });
 app.get('/api/backup.sql', auth, async (req,res) => {
   if (!isAdminUser(req.user)) return res.status(403).json({error:'Administrator access required'});
   try {
@@ -1343,4 +1347,4 @@ const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const dist=path.join(__dirname,'dist');
 app.use(express.static(dist,{index:false, maxAge:'1h'}));
 app.get('*',(req,res)=>{ if(req.path.startsWith('/api/')) return res.status(404).json({error:'Not found'}); res.sendFile(path.join(dist,'index.html')); });
-init().then(()=>app.listen(port,'0.0.0.0',()=>console.log(`Mesina Farms CRM v2.08.26 listening on ${port}`))).catch(err=>{console.error('Startup failed:',err);process.exit(1)});
+init().then(()=>app.listen(port,'0.0.0.0',()=>console.log(`Mesina Farms CRM v2.08.27 listening on ${port}`))).catch(err=>{console.error('Startup failed:',err);process.exit(1)});

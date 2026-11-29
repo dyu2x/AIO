@@ -1,4 +1,4 @@
-# Mesina Farms CRM v2.08.23
+# Mesina Farms CRM v2.08.27
 
 Complete Ubuntu Server deployment using Docker Compose and PostgreSQL 16.
 
