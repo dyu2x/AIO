@@ -86,6 +86,10 @@ export const HistoriesTable: React.FC = () => {
             <option value="contact_people">contact_people</option>
             <option value="agents">agents</option>
             <option value="crm_branding">crm_branding</option>
+            <option value="disbursements">disbursements</option>
+            <option value="purchases">purchases</option>
+            <option value="extra_expenses">extra_expenses</option>
+            <option value="deposit_transactions">deposit_transactions</option>
           </select>
 
           {/* Action Filter */}
