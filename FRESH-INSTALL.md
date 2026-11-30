@@ -1,4 +1,4 @@
-# Mesina Farms CRM v2.08.24 — Fresh Install
+# Mesina Farms CRM v2.08.33 — Fresh Install
 
 This is a complete fresh-install package for a **new, empty PostgreSQL 16 database**. It contains one canonical schema file: `scripts/postgresql_crm.sql`. It is not an upgrade script and must not be run against an existing database.
 

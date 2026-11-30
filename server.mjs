@@ -552,7 +552,7 @@ app.get('/api/uploads/:id/download',auth,async(req,res)=>{
  try { const r=await pool.query('SELECT * FROM uploads WHERE id=$1',[Number(req.params.id)]);const row=r.rows[0];if(!row)return res.status(404).json({error:'Attachment not found'});const cfg=uploadEntityConfig[row.entity_type];const state=await getState();if(!isAdminUser(req.user)&&(!cfg||!allowedTabs(req.user,state).includes(cfg.tab)))return res.status(403).json({error:'You do not have permission to access this attachment'});
  res.setHeader('Content-Type',row.mime_type);res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(row.file_name)}`);res.setHeader('Content-Length',row.file_size);res.send(row.file_data); }catch(e){res.status(500).json({error:'Unable to download attachment'});}
 });
-app.get('/api/health', async (_req,res) => { try { await pool.query('SELECT 1'); res.json({status:'ok',version:'2.08.31',database:'connected'}); } catch { res.status(503).json({status:'error',database:'unavailable'}); } });
+app.get('/api/health', async (_req,res) => { try { await pool.query('SELECT 1'); res.json({status:'ok',version:'2.08.33',database:'connected'}); } catch { res.status(503).json({status:'error',database:'unavailable'}); } });
 app.get('/api/backup.sql', auth, async (req,res) => {
   if (!isAdminUser(req.user)) return res.status(403).json({error:'Administrator access required'});
   try {

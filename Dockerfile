@@ -23,6 +23,7 @@ RUN npm install --omit=dev && npm cache clean --force
 # Copy application files with ownership already assigned
 COPY --chown=crm:crm server.mjs ./server.mjs
 COPY --chown=crm:crm src/utils/serverData.mjs ./src/utils/serverData.mjs
+COPY --chown=crm:crm src/utils/auditDiff.mjs ./src/utils/auditDiff.mjs
 COPY --from=build --chown=crm:crm /app/dist ./dist
 
 USER crm

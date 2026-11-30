@@ -1,6 +1,6 @@
 # Introducing Mesina Farms CRM
 
-**Package version: 2.08.32**
+**Package version: 2.08.33**
 
 ## 1. Overview
 
@@ -174,6 +174,11 @@ deployment details that should remain confidential.
 
 
 ## 8. v2.08.32 reliability work
+
+## v2.08.33 fresh-install startup fix
+
+- Fixed the runtime image to include `src/utils/auditDiff.mjs`, which is imported by `server.mjs` and was missing from the v2.08.32 Docker image. Without this file, the Node process exits during startup and the reverse proxy may return HTTP 502.
+- Updated the health endpoint version to 2.08.33.
 
 - Added field-level audit diff generation for core state-managed farm, contact, opportunity, order, follow-up, invoice, delivery, and revenue records.
 - Added unit tests for audit create/update/delete diff behavior.
