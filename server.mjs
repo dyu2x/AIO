@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import { paginateRecords, buildFinancialReconciliation } from './src/utils/serverData.mjs';
+import { diffRecords } from './src/utils/auditDiff.mjs';
 
 const { Pool } = pg;
 const app = express();
@@ -1180,6 +1181,25 @@ app.put('/api/state',auth,async(req,res)=>{
     committedUpdatedAt = savedRevision.rows[0]?.updated_at || null;
     await refreshStateRecordMirror(persistClient, next);
     await syncRelationalCollections(persistClient, next);
+    // Write field-level audit rows for core operational collections. This captures
+    // CRUD performed through the state API (farms, contacts, opportunities,
+    // orders, follow-ups, invoices, deliveries and revenues), not just expenses.
+    const auditCollections = [
+      ['farmRegistries','farm_id','farm_registries'], ['contactPeople','contact_id','contact_people'],
+      ['opportunities','opportunity_id','opportunities'], ['orders','order_id','orders'],
+      ['followUpOrders','follow_up_orders_id','follow_up_orders'], ['invoices','invoice_id','invoices'],
+      ['deliveries','delivery_id','deliveries'], ['revenues','revenue_id','revenues'],
+    ];
+    for (const [key,idField,tableName] of auditCollections) {
+      if (!Object.hasOwn(next,key)) continue;
+      const changes = diffRecords(existing?.[key] || [], next[key] || [], idField);
+      for (const change of changes) {
+        await persistClient.query(
+          `INSERT INTO histories(table_name,modified_field,old_value,new_value,action_type,date_and_time,modifying_agent) VALUES($1,$2,$3,$4,$5,CURRENT_TIMESTAMP,$6)`,
+          [tableName, change.field, change.oldValue, change.newValue, change.action, req.user?.name || req.user?.username || 'System']
+        );
+      }
+    }
     await persistClient.query(`INSERT INTO crm_audit_events(actor_agent_id,actor_name,action,entity,changed_keys,record_counts) VALUES($1,$2,'STATE_SYNC','crm_state',$3::jsonb,$4::jsonb)`, [req.user.agent_id,req.user.name,JSON.stringify(changedKeys),JSON.stringify(recordCounts)]);
     await persistClient.query('COMMIT');
   } catch (persistError) { await persistClient.query('ROLLBACK'); throw persistError; }

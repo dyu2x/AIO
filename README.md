@@ -1,5 +1,7 @@
 # Introducing Mesina Farms CRM
 
+**Package version: 2.08.32**
+
 ## 1. Overview
 
 Mesina Farms CRM is a customer and operations management system built to
@@ -169,3 +171,10 @@ or claims that they are already available.
 
 Before distributing this document externally, review it for any internal
 deployment details that should remain confidential.
+
+
+## 8. v2.08.32 reliability work
+
+- Added field-level audit diff generation for core state-managed farm, contact, opportunity, order, follow-up, invoice, delivery, and revenue records.
+- Added unit tests for audit create/update/delete diff behavior.
+- This release does not claim complete workflow integration coverage, automated backup scheduling/retention, or a verified restore drill; those remain release gates for subsequent work.
