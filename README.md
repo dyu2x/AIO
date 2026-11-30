@@ -1,28 +1,171 @@
-# Mesina Farms CRM v2.08.30
+# Introducing Mesina Farms CRM
 
-Complete Ubuntu Server deployment using Docker Compose and PostgreSQL 16.
+## 1. Overview
 
-See [FRESH-INSTALL.md](FRESH-INSTALL.md) for clean installation instructions. The sole database initialization script is `scripts/postgresql_crm.sql`.
+Mesina Farms CRM is a customer and operations management system built to
+support the day-to-day activities of Mesina Farms. It brings farm and
+contact records, orders, delivery activity, financial records, and
+administrative controls into one application.
 
-## Requirements
+The system is designed for use by authorized team members, with
+role-based access and a central database so records can be managed
+consistently.
 
-- Ubuntu Server 22.04 or 24.04 LTS
-- Docker Engine and Docker Compose plugin
-- PostgreSQL 16 (provided by Docker Compose)
+## 2. What the system supports
 
-## Cash management
+### Farm and contact management
 
-The Expenses workspace includes Deposit Transactions and Payment Method List. The Dashboard includes a Petty Cash calculation that subtracts non-credit-card disbursements, purchases and extra expenses from recorded deposits. See the fresh-install guide for the calculation's status-handling limitation.
+-   Maintain farm records and the people associated with each farm.
+-   Identify point persons and associate records with the responsible
+    agent where applicable.
 
-## Security
+### Orders and opportunities
 
-Keep `.env` private and never commit it. Use unique secrets and expose the CRM only through a trusted HTTPS reverse proxy or tunnel. Keep the PostgreSQL port bound to localhost unless you have a specific secured remote-access requirement.
+-   Record and track customer orders.
+-   Support opportunity tracking for orders that have not yet been
+    accepted.
+-   Use order statuses to follow progress through the workflow.
 
+### Deliveries
 
-## Attachment storage and backups
+-   Track delivery activity and related order information.
+-   Associate delivery records with the relevant farm and order.
 
-Uploaded files for Deliveries, Disbursements, Purchases, Extra Expenses, and Deposit Transactions are stored as binary data (`BYTEA`) in the PostgreSQL `uploads` table—not in an application uploads folder. A PostgreSQL database backup (`pg_dump`) includes these file bytes. Use `./scripts/backup.sh` (or your normal full PostgreSQL backup) and retain the resulting SQL dump alongside your deployment configuration. The in-app CRM data export is not a substitute for a full PostgreSQL backup and does not include attachment bytes.
+### Financial and operational records
 
-## Existing attachment permissions
+-   Manage disbursements, purchases, extra expenses, and deposit
+    transactions.
+-   Keep supporting attachments with applicable records.
+-   Track market prices, including per-piece and per-kilo pricing where
+    configured.
 
-Admin can always remove existing attachments. Other roles are denied by default and can be granted **Allow edit/delete** under Settings → Manage Restrictions. This permission applies to existing files; uploading a new file is still governed by access to the associated record/table.
+### History and audit trail
+
+-   Provide a history of recorded changes to support operational review
+    and accountability.
+-   The audit trail is intended to help administrators and authorized
+    users understand activity in the system.
+
+### Administration and access control
+
+-   Provide administrative settings for users, roles, restrictions, and
+    company branding.
+-   Allow access to features to be controlled by role, with
+    administrator privileges.
+
+## 3. Deployment and data
+
+The CRM is a self-hosted application built around Docker and PostgreSQL.
+Its deployment can be managed on an Ubuntu/Proxmox environment, with
+network access controlled through the farm's chosen private-network or
+tunnel setup.
+
+The application's PostgreSQL database stores the system's operational
+data. In the documented package, uploaded record attachments are stored
+in the database as binary data. A full database backup therefore
+includes those attachments; filtered exports from the application should
+not be treated as full backups.
+
+Operational deployment details---including hostnames, credentials,
+network configuration, and backup locations---should be maintained
+separately and shared only with authorized administrators.
+
+## 4. Benefits
+
+-   **Centralized records:** Farm, contact, order, delivery, and
+    financial information is maintained in one system.
+-   **Workflow visibility:** Teams can follow records through their
+    operational stages.
+-   **Accountability:** History and audit features provide a record of
+    system activity.
+-   **Controlled access:** Role-based restrictions help limit sensitive
+    actions and data exports.
+-   **Self-hosting:** The organization retains control over its
+    application environment and database.
+
+## 5. Recommended improvements for the next version
+
+The following items are recommendations for planning. They should not be
+interpreted as features already implemented.
+
+### Priority 1 --- Reliability and data integrity
+
+1.  **Automated regression tests:** Add tests for critical workflows,
+    including creating and editing farms, orders, deliveries, expenses,
+    and attachments.
+2.  **Audit coverage review:** Verify that every important create,
+    update, and delete action is recorded with the relevant record,
+    actor, timestamp, and changed fields.
+3.  **Database constraints and validation:** Add appropriate
+    required-field checks, uniqueness rules, and relationship validation
+    to prevent incomplete or inconsistent records.
+4.  **Backup and restore verification:** Automate scheduled backups,
+    retention, and integrity checks; regularly test restoring a backup
+    to a separate environment.
+5.  **Release checklist:** Require a clean build, automated tests,
+    migration checks, and a documented manual smoke test before
+    publishing each release.
+
+### Priority 2 --- Reporting and everyday usability
+
+1.  **Saved filters and views:** Let users save frequently used searches
+    and table configurations.
+2.  **Improved dashboards:** Add role-appropriate summaries for orders,
+    deliveries, outstanding payments, expenses, and follow-up tasks.
+3.  **Consistent exports:** Ensure CSV, PDF, and XLSX exports reflect
+    the active filters and permissions, and include clear generation
+    timestamps.
+4.  **Workflow alerts:** Add configurable reminders for pending
+    opportunities, upcoming deliveries, overdue follow-ups, and
+    incomplete payment or receipt details.
+5.  **Bulk operations:** Consider permission-controlled bulk updates for
+    common administrative tasks, with confirmation and audit logging.
+
+### Priority 3 --- Security and administration
+
+1.  **Access review tools:** Provide administrators with a clear view of
+    users, roles, permissions, and last activity.
+2.  **Session controls:** Add configurable session expiry and a way to
+    revoke active sessions when needed.
+3.  **Security hardening:** Review authentication, password policy,
+    secret handling, rate limiting, and administrative actions.
+4.  **Audit retention and search:** Make audit records searchable and
+    define a retention policy appropriate to business needs.
+5.  **Operational monitoring:** Add structured logs, service health
+    checks, and alerts for application or database failures.
+
+### Priority 4 --- Integrations and future growth
+
+1.  **Document generation:** Improve invoice, receipt, delivery, and
+    other business-document templates.
+2.  **Messaging integration:** Consider approved email or messaging
+    notifications for customer and internal workflows.
+3.  **Mobile-friendly workflows:** Optimize common tasks for phones and
+    tablets, especially delivery and field updates.
+4.  **API documentation:** Document stable endpoints and authentication
+    for future integrations.
+5.  **Data portability:** Provide a documented full backup/restore
+    process and controlled exports for migration or reporting.
+
+## 6. Suggested next-version sequence
+
+A practical order of work is:
+
+1.  Establish a repeatable test and release process.
+2.  Verify audit coverage and database integrity across core workflows.
+3.  Confirm backup restoration and attachment recovery.
+4.  Improve the most-used reports, filters, and dashboards.
+5.  Add carefully scoped reminders and mobile workflow improvements.
+6.  Review security and integrations after the core workflows are
+    stable.
+
+## 7. Version and scope note
+
+This introduction describes the CRM's intended purpose and the
+capabilities documented for the current project. Exact features and
+behavior can vary by installed package and configuration. The
+improvement items above are proposals for future work, not commitments
+or claims that they are already available.
+
+Before distributing this document externally, review it for any internal
+deployment details that should remain confidential.
