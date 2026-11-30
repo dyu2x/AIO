@@ -535,11 +535,23 @@ app.post('/api/uploads',auth,async(req,res)=>{
  const r=await pool.query('INSERT INTO uploads(entity_type,entity_id,file_name,mime_type,file_size,file_data,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,file_name,mime_type,file_size,uploaded_by,created_at',[type,Number(id),String(file_name).slice(0,512),String(mime_type||'application/octet-stream').slice(0,255),bytes.length,bytes,req.user.name]);
  await writeAuditEvent(req.user,'UPLOAD',`uploads:${type}`,['file_name','entity_id']); await writeExpenseHistory(req,`expenses:${type}`,'CREATE',null,{attachment_id:r.rows[0].id,file_name:r.rows[0].file_name,entity_id:Number(id)},['attachment_id','file_name','entity_id']); res.status(201).json({row:r.rows[0]}); }catch(e){res.status(500).json({error:'Unable to save attachment'});}
 });
+app.delete('/api/uploads/:id',auth,async(req,res)=>{
+ try {
+  const result=await pool.query('SELECT id,entity_type,entity_id,file_name FROM uploads WHERE id=$1',[Number(req.params.id)]); const row=result.rows[0];
+  if(!row)return res.status(404).json({error:'Attachment not found'});
+  const state=await getState();
+  if(!isAdminUser(req.user)&&!(allowedTabs(req.user,state)||[]).includes('attachments:edit'))return res.status(403).json({error:'You do not have permission to edit or remove existing attachments'});
+  await pool.query('DELETE FROM uploads WHERE id=$1',[row.id]);
+  await writeAuditEvent(req.user,'DELETE',`uploads:${row.entity_type}`,['file_name','entity_id']);
+  await writeExpenseHistory(req,`expenses:${row.entity_type}`,'DELETE',{attachment_id:row.id,file_name:row.file_name,entity_id:row.entity_id},null,['attachment_id','file_name','entity_id']);
+  res.json({ok:true});
+ }catch(e){res.status(500).json({error:'Unable to delete attachment'});}
+});
 app.get('/api/uploads/:id/download',auth,async(req,res)=>{
  try { const r=await pool.query('SELECT * FROM uploads WHERE id=$1',[Number(req.params.id)]);const row=r.rows[0];if(!row)return res.status(404).json({error:'Attachment not found'});const cfg=uploadEntityConfig[row.entity_type];const state=await getState();if(!isAdminUser(req.user)&&(!cfg||!allowedTabs(req.user,state).includes(cfg.tab)))return res.status(403).json({error:'You do not have permission to access this attachment'});
  res.setHeader('Content-Type',row.mime_type);res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(row.file_name)}`);res.setHeader('Content-Length',row.file_size);res.send(row.file_data); }catch(e){res.status(500).json({error:'Unable to download attachment'});}
 });
-app.get('/api/health', async (_req,res) => { try { await pool.query('SELECT 1'); res.json({status:'ok',version:'2.08.30',database:'connected'}); } catch { res.status(503).json({status:'error',database:'unavailable'}); } });
+app.get('/api/health', async (_req,res) => { try { await pool.query('SELECT 1'); res.json({status:'ok',version:'2.08.31',database:'connected'}); } catch { res.status(503).json({status:'error',database:'unavailable'}); } });
 app.get('/api/backup.sql', auth, async (req,res) => {
   if (!isAdminUser(req.user)) return res.status(403).json({error:'Administrator access required'});
   try {

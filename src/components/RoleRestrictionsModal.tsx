@@ -241,6 +241,11 @@ export const RoleRestrictionsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <span className="text-[11px] text-neutral-500">Only Admin can create and configure roles. Admin and Manager are reserved system roles.</span>
         </div>}
 
+        <div className="mx-6 mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 flex items-center justify-between gap-4">
+          <div><div className="text-xs font-semibold text-neutral-800">Existing attachment management</div><p className="text-[11px] text-neutral-600">Allow this role to delete files already attached to CRM records. Admin always has access; new uploads remain controlled by the record’s table permission.</p></div>
+          <label className="shrink-0 inline-flex items-center gap-2 text-xs"><input type="checkbox" checked={selectedRole==='Admin'||activeAllowedTabs.includes('attachments:edit')} disabled={selectedRole==='Admin'} onChange={()=>{const key='attachments:edit';const updated=activeAllowedTabs.includes(key)?activeAllowedTabs.filter(v=>v!==key):[...activeAllowedTabs,key];setCurrentPermissions({...currentPermissions,[selectedRole]:updated});}}/>Allow edit/delete</label>
+        </div>
+
         {/* Content Table / Checklist */}
         <form onSubmit={handleSaveAll} className="flex-1 flex flex-col overflow-hidden">
           <div className="p-6 overflow-y-auto space-y-2 flex-1">

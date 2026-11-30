@@ -17,3 +17,12 @@ The Expenses workspace includes Deposit Transactions and Payment Method List. Th
 ## Security
 
 Keep `.env` private and never commit it. Use unique secrets and expose the CRM only through a trusted HTTPS reverse proxy or tunnel. Keep the PostgreSQL port bound to localhost unless you have a specific secured remote-access requirement.
+
+
+## Attachment storage and backups
+
+Uploaded files for Deliveries, Disbursements, Purchases, Extra Expenses, and Deposit Transactions are stored as binary data (`BYTEA`) in the PostgreSQL `uploads` table—not in an application uploads folder. A PostgreSQL database backup (`pg_dump`) includes these file bytes. Use `./scripts/backup.sh` (or your normal full PostgreSQL backup) and retain the resulting SQL dump alongside your deployment configuration. The in-app CRM data export is not a substitute for a full PostgreSQL backup and does not include attachment bytes.
+
+## Existing attachment permissions
+
+Admin can always remove existing attachments. Other roles are denied by default and can be granted **Allow edit/delete** under Settings → Manage Restrictions. This permission applies to existing files; uploading a new file is still governed by access to the associated record/table.

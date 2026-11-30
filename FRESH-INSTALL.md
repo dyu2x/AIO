@@ -57,3 +57,8 @@ Docker initializes the empty database from `scripts/postgresql_crm.sql` on first
 - Added centralized `uploads` storage in PostgreSQL with attachment metadata and file bytes. Attachments are linked by record type and record ID for Deliveries, Disbursements, Purchases, Extra Expenses, and Deposit Transactions.
 - Added upload and view/download controls to the supported record views. Maximum individual file size is 15 MB.
 - The SQL file in `scripts/postgresql_crm.sql` is the complete fresh-install schema, including the uploads table. It is not an add-on or migration script.
+
+
+### Attachment backups and permissions
+
+Files are stored in PostgreSQL `uploads.file_data` (`BYTEA`), not in a filesystem folder. Back up the PostgreSQL database using `./scripts/backup.sh` or `pg_dump`; the dump contains the uploaded files. The in-app data export does not include attachment bytes. Admin may delete existing attachments by default; other roles require the **Allow edit/delete** permission in Settings → Manage Restrictions.
