@@ -303,8 +303,11 @@ async function syncRelationalCollections(client, state) {
     }
   }
   // Remove rows deleted in the CRM, in reverse FK dependency order.
+  // Histories are append-only: expense endpoints write audit rows directly, while
+  // browser state snapshots can be stale. Never delete normalized audit rows just
+  // because they were absent from a client's snapshot.
   for (const cfg of [...syncOrder].reverse()) {
-    if (!Object.hasOwn(state || {}, cfg.key)) continue;
+    if (!Object.hasOwn(state || {}, cfg.key) || cfg.key === 'histories') continue;
     const source = cfg.object ? (state[cfg.key] ? [state[cfg.key]] : []) : (Array.isArray(state[cfg.key]) ? state[cfg.key] : []);
     const ids = source.map(row => Number(row?.[cfg.id || cfg.pk])).filter(Number.isSafeInteger);
     await client.query(`DELETE FROM ${cfg.table} WHERE NOT (${cfg.pk} = ANY($1::bigint[]))`, [ids]);
@@ -337,6 +340,9 @@ async function writeExpenseHistory(req, tableName, action, beforeRow, afterRow, 
     if (action === 'UPDATE' && String(oldValue ?? '') === String(newValue ?? '')) continue;
     await pool.query(`INSERT INTO histories (table_name, modified_field, old_value, new_value, action_type, date_and_time, modifying_agent, ip_address, ipv4_address, ipv6_address) VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP,$6,$7,$8,$9)`, [tableName, field, oldValue == null ? null : String(oldValue), newValue == null ? null : String(newValue), historyAction, actor, ip.ip, ip.ipv4_address, ip.ipv6_address]);
   }
+  // Notify every connected browser that the shared state has changed. The
+  // expense rows are written through dedicated endpoints, outside /api/state.
+  await pool.query('UPDATE crm_state SET updated_at=CURRENT_TIMESTAMP WHERE id=1');
 }
 function normalizedRole(role) { return String(role || '').trim().toLowerCase(); }
 function isAdminUser(user) { return normalizedRole(user?.role) === 'admin'; }
@@ -478,7 +484,7 @@ app.get('/api/expenses/:kind', auth, requireExpensePermission, async (req,res) =
 app.post('/api/expenses/:kind', auth, requireExpensePermission, async(req,res)=>{
   const cfg=expenseTables[req.params.kind]; if(!cfg) return res.status(404).json({error:'Unknown expenses table'});
   if(['weekly_attendance','salaries'].includes(req.params.kind)) return res.status(405).json({error:'This report is calculated automatically.'});
-  const body={...(req.body||{})}; if(req.params.kind==='purchases' && !Object.hasOwn(body,'name') && Object.hasOwn(body,'purchase_item')) body.name=body.purchase_item; if(req.params.kind==='purchases' && !String(body.name??'').trim()) return res.status(400).json({error:'Please select a Purchase item before saving.'}); const fields=cfg.fields.filter(k=>Object.hasOwn(body,k));
+  const body={...(req.body||{})}; if(req.params.kind==='purchases' && (body.name == null || !String(body.name).trim()) && body.purchase_item != null) body.name=body.purchase_item; if(req.params.kind==='purchases' && !String(body.name??'').trim()) return res.status(400).json({error:'Please select a Purchase item before saving.'}); const fields=cfg.fields.filter(k=>Object.hasOwn(body,k));
   if(!fields.length) return res.status(400).json({error:'No valid fields supplied'});
   try {
     const values=fields.map(k=>body[k]=== '' ? null : body[k]);
@@ -533,7 +539,7 @@ app.get('/api/uploads/:id/download',auth,async(req,res)=>{
  try { const r=await pool.query('SELECT * FROM uploads WHERE id=$1',[Number(req.params.id)]);const row=r.rows[0];if(!row)return res.status(404).json({error:'Attachment not found'});const cfg=uploadEntityConfig[row.entity_type];const state=await getState();if(!isAdminUser(req.user)&&(!cfg||!allowedTabs(req.user,state).includes(cfg.tab)))return res.status(403).json({error:'You do not have permission to access this attachment'});
  res.setHeader('Content-Type',row.mime_type);res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(row.file_name)}`);res.setHeader('Content-Length',row.file_size);res.send(row.file_data); }catch(e){res.status(500).json({error:'Unable to download attachment'});}
 });
-app.get('/api/health', async (_req,res) => { try { await pool.query('SELECT 1'); res.json({status:'ok',version:'2.08.28',database:'connected'}); } catch { res.status(503).json({status:'error',database:'unavailable'}); } });
+app.get('/api/health', async (_req,res) => { try { await pool.query('SELECT 1'); res.json({status:'ok',version:'2.08.30',database:'connected'}); } catch { res.status(503).json({status:'error',database:'unavailable'}); } });
 app.get('/api/backup.sql', auth, async (req,res) => {
   if (!isAdminUser(req.user)) return res.status(403).json({error:'Administrator access required'});
   try {
@@ -994,6 +1000,30 @@ app.put('/api/state',auth,async(req,res)=>{
     });
     next.agents = merged;
   }
+  // Merge append-only server audit rows into the browser snapshot before sync.
+  // The browser may have loaded histories before an expense was created, so its
+  // submitted list can be stale. Preserve DB rows and remap any newly generated
+  // client history ID that collides with a server-written history ID.
+  if (Array.isArray(next.histories)) {
+    const dbRows = Array.isArray(existing?.histories) ? existing.histories : [];
+    const byId = new Map(dbRows.map(row => [String(row.history_id), row]));
+    const merged = [...dbRows];
+    const historyValue = (row, key) => row?.[key] ?? row?.[{table_name:'entry_table',modified_field:'field_name',modifying_agent:'modifiers_name'}[key]] ?? '';
+    const sameHistory = (a, b) => ['table_name','modified_field','old_value','new_value','action_type','date_and_time','modifying_agent'].every(key => String(historyValue(a,key)) === String(historyValue(b,key)));
+    for (const row of next.histories) {
+      const id = String(row?.history_id ?? '');
+      const existingRow = byId.get(id);
+      if (existingRow) {
+        if (sameHistory(existingRow, row)) continue;
+        const seq = await pool.query("SELECT nextval(pg_get_serial_sequence('histories','history_id')) AS id");
+        row.history_id = Number(seq.rows[0].id);
+      }
+      merged.push(row);
+      byId.set(String(row.history_id), row);
+    }
+    next.histories = merged;
+  }
+
   // Stamp newly created history rows using the server-observed client IP.
   // Ignore browser-supplied IPs and retain the original IP for existing rows.
   if (Array.isArray(next.histories)) {
@@ -1363,4 +1393,4 @@ const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const dist=path.join(__dirname,'dist');
 app.use(express.static(dist,{index:false, maxAge:'1h'}));
 app.get('*',(req,res)=>{ if(req.path.startsWith('/api/')) return res.status(404).json({error:'Not found'}); res.sendFile(path.join(dist,'index.html')); });
-init().then(()=>app.listen(port,'0.0.0.0',()=>console.log(`Mesina Farms CRM v2.08.28 listening on ${port}`))).catch(err=>{console.error('Startup failed:',err);process.exit(1)});
+init().then(()=>app.listen(port,'0.0.0.0',()=>console.log(`Mesina Farms CRM v2.08.30 listening on ${port}`))).catch(err=>{console.error('Startup failed:',err);process.exit(1)});

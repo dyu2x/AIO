@@ -1,7 +1,7 @@
 {
   "name": "mesina-farms-crm",
   "private": true,
-  "version": "2.08.28",
+  "version": "2.08.30",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
